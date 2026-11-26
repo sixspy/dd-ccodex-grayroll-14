@@ -27,12 +27,13 @@ export const FlagsView = {
     <div class="panel span-7">
       <h2>开关列表</h2>
       <table>
-        <thead><tr><th>键</th><th>标题</th><th>状态</th><th>负责人</th></tr></thead>
+        <thead><tr><th>键</th><th>标题</th><th>状态</th><th>负责人</th><th>实验联接</th></tr></thead>
         <tbody>
           <tr v-for="it in items" :key="it.id">
             <td><code>{{ it.key }}</code></td><td>{{ it.title }}</td>
             <td><span class="pill" :class="{'danger': it.status==='killed'}">{{ it.status_label || it.status }}</span></td>
             <td>{{ it.owner }}</td>
+            <td><span v-if="(it.experiments||[]).length">{{ it.experiments.map(x => x.experiment_id).join('、') }}</span><span v-else class="muted">—</span></td>
           </tr>
         </tbody>
       </table>

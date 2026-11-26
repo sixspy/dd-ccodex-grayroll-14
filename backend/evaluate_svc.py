@@ -1,6 +1,8 @@
 """在线求值：给定主体键，返回开关在某环境是否命中。"""
 from __future__ import annotations
 
+import json
+
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 
@@ -10,6 +12,23 @@ from policies import combine_rule, eval_percent
 from validators import require_str
 
 router = APIRouter(prefix="/api/evaluate", tags=["evaluate"])
+
+
+def _running_experiment_link(conn, flag_id: int, env_id: int):
+    """联查实验桥正式回执：仅运行中实验联接参与求值，停实一律不参算。"""
+    rows = conn.execute(
+        "SELECT detail FROM audit_log WHERE action='experiment_link' ORDER BY id DESC"
+    ).fetchall()
+    for r in rows:
+        try:
+            d = json.loads(r["detail"])
+        except Exception:
+            continue
+        if d.get("flag_id") == flag_id and d.get("env_id") == env_id:
+            if d.get("experiment_state") == "running":
+                return {"id": d.get("experiment_id"), "state": "running"}
+            return None
+    return None
 
 
 class EvalIn(BaseModel):
@@ -31,6 +50,8 @@ def evaluate(body: EvalIn, authorization: str | None = Header(default=None)):
         env = conn.execute("SELECT * FROM environments WHERE code=?", (env_code,)).fetchone()
         if not env:
             raise HTTPException(404, detail="环境不存在")
+        # 联查实验态：运行中实验联接随求值结果带出，停实联接一律忽略
+        exp = _running_experiment_link(conn, fl["id"], env["id"])
         if fl["status"] == "killed":
             return {
                 "enabled": False,
@@ -38,6 +59,7 @@ def evaluate(body: EvalIn, authorization: str | None = Header(default=None)):
                 "flag_key": flag_key,
                 "env_code": env_code,
                 "subject_key": subject,
+                "experiment": exp,
             }
         if fl["status"] == "archived":
             return {
@@ -46,6 +68,7 @@ def evaluate(body: EvalIn, authorization: str | None = Header(default=None)):
                 "flag_key": flag_key,
                 "env_code": env_code,
                 "subject_key": subject,
+                "experiment": exp,
             }
         ov = conn.execute(
             "SELECT * FROM overrides WHERE flag_id=? AND env_id=? AND subject_key=? AND active=1",
@@ -60,6 +83,7 @@ def evaluate(body: EvalIn, authorization: str | None = Header(default=None)):
                 "env_code": env_code,
                 "subject_key": subject,
                 "version": None,
+                "experiment": exp,
             }
         rule = conn.execute(
             "SELECT * FROM flag_rules WHERE flag_id=? AND env_id=? AND official=1",
@@ -72,6 +96,7 @@ def evaluate(body: EvalIn, authorization: str | None = Header(default=None)):
                 "flag_key": flag_key,
                 "env_code": env_code,
                 "subject_key": subject,
+                "experiment": exp,
             }
         percent_hit = eval_percent(subject, int(rule["percent"]), flag_key)
         cohort_hit = False
@@ -94,6 +119,7 @@ def evaluate(body: EvalIn, authorization: str | None = Header(default=None)):
             "flag_key": flag_key,
             "env_code": env_code,
             "subject_key": subject,
+            "experiment": exp,
         }
 
 

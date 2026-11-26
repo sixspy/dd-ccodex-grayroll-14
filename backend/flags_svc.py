@@ -1,6 +1,7 @@
 """功能开关登记。"""
 from __future__ import annotations
 
+import json
 import time
 
 from fastapi import APIRouter, Header, HTTPException
@@ -15,6 +16,28 @@ from validators import require_flag_key, require_str
 router = APIRouter(prefix="/api/flags", tags=["flags"])
 
 
+def _running_experiments_by_flag(conn) -> dict:
+    """联查实验桥正式回执：flag_id → 运行中实验联接列表（停实一律不算）。"""
+    latest: dict[tuple, dict] = {}
+    rows = conn.execute(
+        "SELECT detail FROM audit_log WHERE action='experiment_link' ORDER BY id DESC"
+    ).fetchall()
+    for r in rows:
+        try:
+            d = json.loads(r["detail"])
+        except Exception:
+            continue
+        k = (d.get("flag_id"), d.get("env_id"))
+        if k not in latest:
+            latest[k] = d
+    out: dict[int, list] = {}
+    for (fid, eid), d in latest.items():
+        if d.get("experiment_state") != "running":
+            continue
+        out.setdefault(fid, []).append({"env_id": eid, "experiment_id": d.get("experiment_id")})
+    return out
+
+
 class FlagIn(BaseModel):
     key: str
     title: str
@@ -27,8 +50,10 @@ def list_flags(authorization: str | None = Header(default=None)):
     current_user(authorization)
     with connect() as conn:
         rows = [dict(r) for r in conn.execute("SELECT * FROM flags ORDER BY id").fetchall()]
+        exp_by_flag = _running_experiments_by_flag(conn)
     for r in rows:
         r["status_label"] = FLAG_STATUS_LABEL.get(r["status"], r["status"])
+        r["experiments"] = exp_by_flag.get(r["id"], [])
     return {"items": rows}
 
 

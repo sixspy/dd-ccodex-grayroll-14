@@ -42,10 +42,11 @@ export const RulesView = {
     </div>
     <div class="panel span-7">
       <h2>正式规则</h2>
-      <table><thead><tr><th>开关</th><th>环境</th><th>类型</th><th>%</th><th>版本</th></tr></thead>
+      <table><thead><tr><th>开关</th><th>环境</th><th>类型</th><th>%</th><th>版本</th><th>实验备注</th></tr></thead>
       <tbody>
         <tr v-for="r in official" :key="r.id">
           <td>{{ r.flag_key }}</td><td>{{ r.env_code }}</td><td>{{ r.kind }}</td><td>{{ r.percent }}</td><td>v{{ r.version }}</td>
+          <td><span v-if="r.experiment" class="pill">{{ r.experiment.id }}（运行中）</span><span v-else class="muted">—</span></td>
         </tr>
       </tbody></table>
       <h2 style="margin-top:1rem">影子草案</h2>

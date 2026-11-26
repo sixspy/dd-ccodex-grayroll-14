@@ -1,6 +1,7 @@
 """灰度规则只读与影子绑定（乙路径草案）。"""
 from __future__ import annotations
 
+import json
 import time
 
 from fastapi import APIRouter, Header, HTTPException
@@ -14,6 +15,23 @@ from policies import assert_flag_publishable, assert_not_killed_or_allow_kill, d
 from validators import require_int, require_percent, require_rule_kind
 
 router = APIRouter(prefix="/api/rules", tags=["rules"])
+
+
+def _latest_experiment_links(conn) -> dict:
+    """联查实验桥正式回执：(flag_id, env_id) → 最新一条联接（含实验态）。"""
+    latest: dict[tuple, dict] = {}
+    rows = conn.execute(
+        "SELECT detail FROM audit_log WHERE action='experiment_link' ORDER BY id DESC"
+    ).fetchall()
+    for r in rows:
+        try:
+            d = json.loads(r["detail"])
+        except Exception:
+            continue
+        k = (d.get("flag_id"), d.get("env_id"))
+        if k not in latest:
+            latest[k] = d
+    return latest
 
 
 class ShadowBindIn(BaseModel):
@@ -47,6 +65,16 @@ def list_rules(authorization: str | None = Header(default=None)):
                 "SELECT * FROM rule_shadows ORDER BY id DESC"
             ).fetchall()
         ]
+        # 实验态与规则备注联接联查：只有运行中实验的正式回执才算已绑定，
+        # 停实联接（拒写零增 / 遗留坏数据）一律不得出现在规则备注。
+        links = _latest_experiment_links(conn)
+        for r in official:
+            rec = links.get((r["flag_id"], r["env_id"]))
+            r["experiment"] = (
+                {"id": rec["experiment_id"], "state": rec["experiment_state"]}
+                if rec and rec.get("experiment_state") == "running"
+                else None
+            )
     return {"official": official, "shadows": shadows}
 
 

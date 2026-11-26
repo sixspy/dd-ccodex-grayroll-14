@@ -37,7 +37,18 @@ def test_stubs_501():
     with TestClient(app) as client:
         headers = _login(client)
         assert client.post("/api/stubs/remote-push/run", headers=headers, json={}).status_code == 501
-        assert client.post("/api/stubs/experiment-bridge/link", headers=headers, json={}).status_code == 501
+        # grayroll-14：实验桥已接通（甲路径），停实联接拒写而非 501
+        r = client.post(
+            "/api/stubs/experiment-bridge/link",
+            headers=headers,
+            json={
+                "flag_key": "ui.dark_nav",
+                "env_code": "prod",
+                "experiment_id": "EXP-SMOKE-STOP",
+                "experiment_state": "stopped",
+            },
+        )
+        assert r.status_code == 400
 
 
 def test_publish_official():

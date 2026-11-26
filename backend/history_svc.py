@@ -27,4 +27,11 @@ def list_history(authorization: str | None = Header(default=None), limit: int = 
                 (limit,),
             ).fetchall()
         ]
-    return {"items": rows}
+        # 争用核销单列：contention_marks 独立成列，不与取舍（变更历史）混写
+        contention = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT * FROM contention_marks ORDER BY id DESC LIMIT ?", (limit,)
+            ).fetchall()
+        ]
+    return {"items": rows, "contention": contention}

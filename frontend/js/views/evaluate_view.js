@@ -24,6 +24,9 @@ export const EvaluateView = {
       <div class="field"><label>主体键</label><input v-model="form.subject_key" /></div>
       <button class="btn" @click="run">求值</button>
       <div class="err" v-if="err">{{ err }}</div>
+      <p class="hint" v-if="result && result.experiment" style="margin-top:0.6rem">
+        已联接实验 {{ result.experiment.id }}（运行中）· 停实联接不参与求值
+      </p>
       <pre v-if="result" style="margin-top:0.8rem">{{ result }}</pre>
     </div>
     <div class="panel span-7">
